@@ -27,12 +27,21 @@ export default function MetricChart({ title, unit, data, series, domain, markers
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 5, right: 8, left: -8, bottom: 0 }}>
               <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
-              <XAxis dataKey="t" tickFormatter={fmtClock} stroke="#64748b" fontSize={11} minTickGap={28} />
+              <XAxis
+                dataKey="t"
+                type="number"
+                domain={['dataMin', 'dataMax']}
+                scale="time"
+                tickFormatter={fmtClock}
+                stroke="#64748b"
+                fontSize={11}
+                minTickGap={28}
+              />
               <YAxis stroke="#64748b" fontSize={11} domain={domain || ['auto', 'auto']} />
               <Tooltip
                 contentStyle={{ background: '#0d1626', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
                 labelFormatter={fmtTime}
-                formatter={(v, n) => [`${v} ${unit}`, n]}
+                formatter={(v, n) => [unit === '%' ? `${v}%` : `${v} ${unit}`, n]}
               />
               {series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
               {series.map((s) => (
@@ -44,6 +53,7 @@ export default function MetricChart({ title, unit, data, series, domain, markers
                   stroke={s.color}
                   strokeWidth={2}
                   dot={false}
+                  connectNulls
                   isAnimationActive={false}
                 />
               ))}

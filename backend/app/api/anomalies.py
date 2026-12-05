@@ -16,6 +16,7 @@ def list_anomalies(
     offset: int = Query(0, ge=0),
     service: Optional[str] = None,
     status: Optional[str] = None,
+    source: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """List all detected anomalies."""
@@ -24,6 +25,8 @@ def list_anomalies(
         query = query.filter(AnomalyModel.service == service)
     if status:
         query = query.filter(AnomalyModel.status == status)
+    if source:
+        query = query.filter(AnomalyModel.source == source)
 
     anomalies = (
         query.order_by(AnomalyModel.detected_at.desc())

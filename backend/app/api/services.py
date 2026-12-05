@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
 from backend.app.db.models import ServiceModel, AlertModel, AnomalyModel
+from backend.app.replay import replay_manager
+from backend.collector.live_monitor import live_monitor
 
 router = APIRouter(prefix="/services", tags=["Services"])
 
@@ -15,7 +17,20 @@ router = APIRouter(prefix="/services", tags=["Services"])
 def list_services(db: Session = Depends(get_db)):
     """List all monitored Online Boutique services with current metric snapshot."""
     services = db.query(ServiceModel).all()
-    return [s.to_dict() for s in services]
+    live_snap = {} if replay_manager.status.get("running") else live_monitor.get_service_live_snapshot()
+    out = []
+    for s in services:
+        d = s.to_dict()
+        info = live_snap.get(s.id)
+        if info:
+            d.update(info)
+        else:
+            d.setdefault("level", "Normal" if d["status"] == "Healthy" else d["status"])
+            d.setdefault("sigmaScore", 0.0)
+            d.setdefault("risk", "stable")
+            d.setdefault("cpuCritAt2x", None)
+        out.append(d)
+    return out
 
 
 @router.get("/{service_id}")

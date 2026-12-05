@@ -10,7 +10,7 @@ import MetricChart from '../components/charts/MetricChart';
 import useAsync from '../hooks/useAsync';
 import { getPrefs, getServiceDetails } from '../services/api';
 import { FAULT_TYPE_LABELS } from '../data/mock';
-import { fmtTime, ms, pct } from '../utils/format';
+import { fmtMem, fmtTime, ms, pct } from '../utils/format';
 
 export default function ServiceDetail() {
   const { id } = useParams();
@@ -51,7 +51,7 @@ export default function ServiceDetail() {
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <Stat label="Health" value={<Badge value={s.status} />} />
                 <Stat label="CPU" value={pct(s.cpu)} tone={s.cpu >= 85 ? 'text-red-300' : s.cpu >= 65 ? 'text-amber-300' : undefined} />
-                <Stat label="Memory" value={pct(s.memory)} tone={s.memory >= 88 ? 'text-red-300' : s.memory >= 78 ? 'text-amber-300' : undefined} />
+                <Stat label="Memory" value={fmtMem(s.memory)} tone={s.memory <= 100 && s.memory >= 88 ? 'text-red-300' : s.memory <= 100 && s.memory >= 78 ? 'text-amber-300' : undefined} />
                 <Stat label="Latency" value={ms(s.latency)} tone={s.latency >= 800 ? 'text-red-300' : s.latency >= 400 ? 'text-amber-300' : undefined} />
                 <Stat label="Error rate" value={pct(s.errorRate)} tone={s.errorRate >= 3 ? 'text-red-300' : s.errorRate >= 1.5 ? 'text-amber-300' : undefined} />
               </div>

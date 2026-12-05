@@ -1,11 +1,14 @@
 """Alert endpoints matching docs/api_contract.md."""
 
+import time
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
 from backend.app.db.models import AlertModel
+from backend.collector.config import collector_config
+from backend.collector.live_monitor import sync_live_health
 
 router = APIRouter(prefix="/alerts", tags=["Alerts"])
 
@@ -17,6 +20,7 @@ def list_alerts(
     status: Optional[str] = None,
     service: Optional[str] = None,
     severity: Optional[str] = None,
+    source: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """List all alerts with optional filtering."""
@@ -27,6 +31,8 @@ def list_alerts(
         query = query.filter(AlertModel.service == service)
     if severity:
         query = query.filter(AlertModel.severity == severity)
+    if source:
+        query = query.filter(AlertModel.source == source)
 
     alerts = (
         query.order_by(AlertModel.timestamp.desc())
@@ -56,6 +62,10 @@ def resolve_alert(alert_id: str, db: Session = Depends(get_db)):
     if not alert:
         raise HTTPException(status_code=404, detail=f"Alert '{alert_id}' not found")
 
+    now_ms = int(time.time() * 1000)
     alert.status = "Resolved"
+    alert.resolved_at = now_ms
+    if alert.source == "live":
+        sync_live_health(db, collector_config.services, now_ms)
     db.commit()
     return alert.to_dict()

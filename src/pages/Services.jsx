@@ -2,18 +2,18 @@
  * Services — Service health grid + detail table for Online Boutique.
  * Shows all 11 OB services as status cards, then a sortable table below.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity, AlertTriangle, CheckCircle2, Clock,
-  Cpu, Database, Server, XCircle, Zap,
+  Cpu, Database, Gauge, Server, ShieldAlert, XCircle, Zap,
 } from 'lucide-react';
 import { Async, Badge, Card, PageHeader, SearchBox, Select } from '../components/common/ui';
 import ServiceTable from '../components/services/ServiceTable';
 import useAsync from '../hooks/useAsync';
-import { getServices } from '../services/api';
+import { getPrefs, getServices, isDemoMode, subscribeEvents } from '../services/api';
 import { FAULT_TYPE_LABELS } from '../data/mock';
-import { ms, pct } from '../utils/format';
+import { fmtMem, ms, pct } from '../utils/format';
 
 const STATUS_META = {
   Healthy: { icon: CheckCircle2, ring: 'ring-emerald-500/30', bg: 'bg-emerald-500/8', text: 'text-emerald-300', dot: 'bg-emerald-400' },
@@ -41,16 +41,18 @@ function ServiceCard({ s }) {
         </div>
         <span className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ring-1 ${m.ring} ${m.text}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
-          {s.status}
+          {s.level || (s.status === 'Healthy' ? 'Normal' : s.status)}
         </span>
       </div>
 
       {/* Metric pills */}
       <dl className="grid grid-cols-2 gap-2">
-        <Metric icon={Cpu} label="CPU" value={pct(s.cpu)} warn={s.cpu >= 65} crit={s.cpu >= 85} />
-        <Metric icon={Database} label="Mem" value={pct(s.memory)} warn={s.memory >= 78} crit={s.memory >= 88} />
-        <Metric icon={Clock} label="P50" value={ms(s.latency)} warn={s.latency >= 400} crit={s.latency >= 800} />
-        <Metric icon={Activity} label="Err" value={pct(s.errorRate)} warn={s.errorRate >= 1.5} crit={s.errorRate >= 3} />
+        <Metric icon={Cpu} label="CPU" value={pct(s.cpu)} warn={s.cpu >= 60} crit={s.cpu > 85} />
+        <Metric icon={Database} label="Mem" value={fmtMem(s.memory)} warn={s.memory <= 100 && s.memory >= 60} crit={s.memory <= 100 && s.memory > 85} />
+        <Metric icon={Clock} label="P95" value={ms(s.latency)} warn={s.latency >= 400} crit={s.latency >= 1000} />
+        <Metric icon={Activity} label="Err" value={pct(s.errorRate)} warn={s.errorRate >= 1} crit={s.errorRate >= 5} />
+        <Metric icon={Gauge} label="Sigma" value={`${Number(s.sigmaScore ?? 0).toFixed(1)}σ`} warn={(s.sigmaScore ?? 0) >= 6} />
+        <Metric icon={ShieldAlert} label="Risk" value={s.risk || 'stable'} warn={Boolean(s.risk && s.risk !== 'stable')} />
       </dl>
 
       {/* Hover arrow */}
@@ -92,10 +94,20 @@ function SummaryBar({ services }) {
 }
 
 export default function Services() {
-  const state = useAsync(getServices, []);
+  const prefs = getPrefs();
+  const demo = isDemoMode();
+  const state = useAsync(getServices, [demo], !demo ? 10 : prefs.refreshSec);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [view, setView] = useState('grid'); // 'grid' | 'table'
+
+  useEffect(() => {
+    return subscribeEvents((msg) => {
+      if (['alert', 'alert_resolved', 'anomaly', 'health_update', 'collector_status'].includes(msg.type)) {
+        state.reload();
+      }
+    });
+  }, []);
 
   const filtered = useMemo(() =>
     (state.data || []).filter(
@@ -105,7 +117,7 @@ export default function Services() {
 
   return (
     <>
-      <PageHeader title="Services" subtitle="Online Boutique — monitored microservices">
+      <PageHeader title="Services" subtitle="Monitored Microservices">
         <SearchBox value={q} onChange={setQ} placeholder="Search services" />
         <Select label="Health" value={status} onChange={setStatus} options={['Healthy', 'Warning', 'Critical']} />
         {/* View toggle */}

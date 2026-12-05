@@ -1,0 +1,7 @@
+{
+  "knee_found": true,
+  "knee_reason": "frontend p95 doubled (241.0ms -> 850.0ms)",
+  "normal_max_users": 5,
+  "stressed_from_users": 15,
+  "overloaded_from_users": 30
+}

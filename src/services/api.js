@@ -43,12 +43,12 @@ export const getServiceDetails = (id, range = '1h') => {
 };
 
 // ── Anomalies ────────────────────────────────────────────────────────────────
-export const getAnomalies = () =>
-  isDemoMode() ? wait(M.anomalies) : http('/api/anomalies');
+export const getAnomalies = (source) =>
+  isDemoMode() ? wait(M.anomalies) : http(`/api/anomalies${source ? `?source=${encodeURIComponent(source)}` : ''}`);
 
 // ── Alerts ───────────────────────────────────────────────────────────────────
-export const getAlerts = () =>
-  isDemoMode() ? wait(M.alerts) : http('/api/alerts');
+export const getAlerts = (source) =>
+  isDemoMode() ? wait(M.alerts) : http(`/api/alerts${source ? `?source=${encodeURIComponent(source)}` : ''}`);
 
 const setAlert = (id, status, action) => {
   if (!isDemoMode()) return http(`/api/alerts/${id}/${action}`, { method: 'POST' });
@@ -76,22 +76,25 @@ export const startReplay = (caseId, speed = 5) =>
   http(`/api/replay/start?case_id=${encodeURIComponent(caseId)}&speed=${speed}`, { method: 'POST' });
 export const stopReplay = () => http('/api/replay/stop', { method: 'POST' });
 
+export async function getLiveStatus() {
+  if (isDemoMode()) {
+    return { enabled: false, connected: false, connectionStatus: 'demo', baselinePhase: 'idle', faultMarkers: [] };
+  }
+  return http('/api/events/status');
+}
+
 export function subscribeEvents(onMessage) {
   if (isDemoMode() || !API_BASE) return () => {};
   const eventSource = new EventSource(`${API_BASE}/api/events`);
 
-  eventSource.addEventListener('anomaly', (e) => {
-    try { onMessage({ type: 'anomaly', data: JSON.parse(e.data) }); } catch {}
-  });
-  eventSource.addEventListener('alert', (e) => {
-    try { onMessage({ type: 'alert', data: JSON.parse(e.data) }); } catch {}
-  });
-  eventSource.addEventListener('incident', (e) => {
-    try { onMessage({ type: 'incident', data: JSON.parse(e.data) }); } catch {}
-  });
-  eventSource.addEventListener('heartbeat', (e) => {
-    try { onMessage({ type: 'heartbeat', data: JSON.parse(e.data) }); } catch {}
-  });
+  for (const evt of [
+    'anomaly', 'alert', 'alert_resolved', 'incident',
+    'health_update', 'heartbeat', 'collector_status', 'baseline_status', 'fault_event',
+  ]) {
+    eventSource.addEventListener(evt, (e) => {
+      try { onMessage({ type: evt, data: JSON.parse(e.data) }); } catch {}
+    });
+  }
 
   return () => eventSource.close();
 }

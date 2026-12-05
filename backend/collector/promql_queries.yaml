@@ -1,0 +1,50 @@
+# PromQL feature templates derived from shop-app/docs/integration_contract.md
+# Use SERVICE as placeholder for each microservice name and WINDOW for recent rate window.
+
+features:
+  cpu_usage_rate:
+    promql: 'rate(container_cpu_usage_seconds_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum
+  memory_usage_bytes:
+    promql: 'container_memory_working_set_bytes{name=~".*SERVICE.*"}'
+    aggregation: sum
+  memory_usage_percent:
+    promql: 'container_memory_working_set_bytes{name=~".*SERVICE.*"} / container_spec_memory_limit_bytes{name=~".*SERVICE.*"} * 100'
+    aggregation: max
+  network_receive_rate:
+    promql: 'rate(container_network_receive_bytes_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum
+  network_transmit_rate:
+    promql: 'rate(container_network_transmit_bytes_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum
+  request_rate:
+    promql: 'rate(http_requests_total{service="SERVICE"}[WINDOW])'
+    aggregation: sum
+  error_rate:
+    promql: 'rate(http_requests_total{service="SERVICE",status_code=~"5.."}[WINDOW]) / rate(http_requests_total{service="SERVICE"}[WINDOW])'
+    aggregation: mean
+    default_if_empty_with_traffic: 0.0
+  p50_latency:
+    promql: 'histogram_quantile(0.5, sum by (le, service) (rate(http_request_duration_seconds_bucket{service="SERVICE"}[WINDOW])))'
+    aggregation: max
+  p95_latency:
+    promql: 'histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{service="SERVICE"}[WINDOW])))'
+    aggregation: max
+  p99_latency:
+    promql: 'histogram_quantile(0.99, sum by (le, service) (rate(http_request_duration_seconds_bucket{service="SERVICE"}[WINDOW])))'
+    aggregation: max
+  request_in_flight:
+    promql: 'http_requests_in_flight{service="SERVICE"}'
+    aggregation: sum
+  fs_usage_bytes:
+    promql: 'container_fs_usage_bytes{name=~".*SERVICE.*"}'
+    aggregation: sum
+  fs_read_rate:
+    promql: 'rate(container_fs_reads_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum
+  fs_write_rate:
+    promql: 'rate(container_fs_writes_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum
+  cpu_throttle_rate:
+    promql: 'rate(container_cpu_cfs_throttled_seconds_total{name=~".*SERVICE.*"}[WINDOW])'
+    aggregation: sum

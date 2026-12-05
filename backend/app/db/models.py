@@ -23,6 +23,7 @@ class ServiceModel(Base):
     error_rate = Column(Float, default=0.0)
     rx_bytes = Column(Float, default=0.0)
     tx_bytes = Column(Float, default=0.0)
+    request_rate = Column(Float, default=0.0)
     fault_type = Column(String(32), nullable=True)
     updated_at = Column(Integer, default=lambda: int(time.time() * 1000))
 
@@ -38,6 +39,7 @@ class ServiceModel(Base):
             "errorRate": round(self.error_rate, 4),
             "rxBytes": round(self.rx_bytes, 1),
             "txBytes": round(self.tx_bytes, 1),
+            "requestRate": round(self.request_rate or 0.0, 2),
             "faultType": self.fault_type,
             "updatedAt": self.updated_at,
         }
@@ -58,6 +60,7 @@ class AnomalyModel(Base):
     status = Column(String(32), default="Open")  # Open, Under review, Closed, Dismissed
     fault_type = Column(String(32), nullable=True)
     anomaly_score = Column(Float, default=0.0)
+    source = Column(String(16), default="replay")
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -73,6 +76,7 @@ class AnomalyModel(Base):
             "status": self.status,
             "faultType": self.fault_type,
             "anomalyScore": round(self.anomaly_score, 3),
+            "source": self.source or "replay",
         }
 
 
@@ -92,6 +96,8 @@ class AlertModel(Base):
     affected_metrics_json = Column(Text, default="[]")
     anomaly_score = Column(Float, default=0.0)
     incident_id = Column(String(64), nullable=True, index=True)
+    resolved_at = Column(Integer, nullable=True)
+    source = Column(String(16), default="replay")
 
     @property
     def affected_metrics(self) -> List[str]:
@@ -119,6 +125,8 @@ class AlertModel(Base):
             "affectedMetrics": self.affected_metrics,
             "anomalyScore": round(self.anomaly_score, 3),
             "incidentId": self.incident_id,
+            "resolvedAt": self.resolved_at,
+            "source": self.source or "replay",
         }
 
 

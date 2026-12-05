@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.db.seed import init_db
+from backend.collector.live_monitor import live_monitor
 from backend.app.api import (
     health,
     services,
@@ -35,8 +36,10 @@ async def lifespan(app: FastAPI):
     """Lifespan event handler: runs DB migrations and initial seeding on startup."""
     logger.info("Initializing database and service seed data...")
     init_db()
+    live_monitor.start()
     logger.info("MSM Monitor Backend ready.")
     yield
+    await live_monitor.stop()
     logger.info("Shutting down MSM Monitor Backend...")
 
 

@@ -47,6 +47,8 @@ class AlertEngine:
         log_snippet: Optional[str] = None,
         trace_snippet: Optional[str] = None,
         correlated_metrics: Optional[List[str]] = None,
+        severity_override: Optional[str] = None,
+        source: str = "replay",
     ) -> Tuple[AnomalyModel, AlertModel, IncidentModel, bool]:
         """
         Process a detected anomaly event.
@@ -57,8 +59,8 @@ class AlertEngine:
         if timestamp_ms is None:
             timestamp_ms = int(time.time() * 1000)
 
-        # 1. Calculate severity
-        severity = calculate_severity(
+        # 1. Calculate severity (or use explicit live-mode severity rule)
+        severity = severity_override or calculate_severity(
             score=score,
             fault_type=fault_type,
             metric_name=metric,
@@ -68,9 +70,11 @@ class AlertEngine:
         )
 
         # 2. Record Anomaly record
+        step = 0
         anom_id = f"AN-{int(timestamp_ms) % 100000:05d}"
         while db.query(AnomalyModel).filter(AnomalyModel.id == anom_id).first():
-            anom_id = f"AN-{(int(timestamp_ms) + 11) % 100000:05d}"
+            step += 1
+            anom_id = f"AN-{(int(timestamp_ms) + step * 11) % 100000:05d}"
 
         anomaly = AnomalyModel(
             id=anom_id,
@@ -85,8 +89,10 @@ class AlertEngine:
             status="Open",
             fault_type=fault_type,
             anomaly_score=score,
+            source=source,
         )
         db.add(anomaly)
+        db.flush()
 
         # 3. Check for deduplication
         is_dup, existing_alert = self.deduplicator.check_duplicate(
@@ -98,8 +104,10 @@ class AlertEngine:
         )
 
         if is_dup and existing_alert:
-            # Alert is already active; existing_alert peak score was updated by dedup
+            # Alert is already active; keep severity aligned with current grade
             alert = existing_alert
+            if severity in ("Critical", "Warning", "Info") and alert.severity != severity:
+                alert.severity = severity
             is_new_alert = False
 
             # Find its incident
@@ -112,9 +120,11 @@ class AlertEngine:
                 incident = self.grouper.group_alert(db, alert)
         else:
             # 4. Generate new Alert
+            astep = 0
             alert_id = f"AL-{int(timestamp_ms) % 100000:05d}"
             while db.query(AlertModel).filter(AlertModel.id == alert_id).first():
-                alert_id = f"AL-{(int(timestamp_ms) + 13) % 100000:05d}"
+                astep += 1
+                alert_id = f"AL-{(int(timestamp_ms) + astep * 13) % 100000:05d}"
 
             enrichment = enrich_alert_metadata(
                 service=service,
@@ -141,6 +151,7 @@ class AlertEngine:
                 evidence=enrichment["evidence"],
                 affected_metrics=enrichment["affected_metrics"],
                 anomaly_score=score,
+                source=source,
             )
             db.add(alert)
             db.flush()

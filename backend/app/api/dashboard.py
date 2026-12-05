@@ -6,6 +6,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.db.session import get_db
 from backend.app.db.models import ServiceModel
+from backend.app.replay import replay_manager
+from backend.collector.config import collector_config
+from backend.collector.live_monitor import live_monitor, sync_live_health
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
@@ -16,9 +19,26 @@ def get_dashboard_summary(
     db: Session = Depends(get_db),
 ):
     """Aggregated cluster-level time-series for the Overview page."""
-    services = db.query(ServiceModel).all()
-
     now_ms = int(time.time() * 1000)
+    live_series = live_monitor.get_series()
+    if not replay_manager.status.get("running"):
+        health_info = sync_live_health(
+            db, collector_config.services, now_ms, service_levels=live_monitor._service_levels
+        )
+        db.commit()
+    else:
+        health_info = None
+
+    if live_series and not replay_manager.status.get("running"):
+        return {
+            "updatedAt": live_series[-1]["t"],
+            "series": live_series,
+            "faultMarkers": live_monitor.get_fault_markers(),
+            "collector": live_monitor.status,
+            "health": health_info,
+        }
+
+    services = db.query(ServiceModel).all()
     steps = 15 if time_range == "15m" else (30 if time_range == "1h" else 60)
     step_interval = (900000 // 15) if time_range == "15m" else (3600000 // 30)
 
@@ -45,4 +65,7 @@ def get_dashboard_summary(
     return {
         "updatedAt": now_ms,
         "series": series,
+        "faultMarkers": live_monitor.get_fault_markers(),
+        "collector": live_monitor.status,
+        "health": health_info,
     }

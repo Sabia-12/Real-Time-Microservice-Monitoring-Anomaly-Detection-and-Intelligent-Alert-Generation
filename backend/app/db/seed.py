@@ -4,6 +4,7 @@ Database seeding for Online Boutique initial services and baseline topology.
 
 import logging
 import time
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .models import ServiceModel, AnomalyModel, AlertModel, IncidentModel
@@ -125,9 +126,25 @@ INITIAL_SERVICES = [
 ]
 
 
+def _ensure_sqlite_columns():
+    """Add new columns idempotently when an existing SQLite DB is present."""
+    migrations = [
+        ("services", "request_rate", "FLOAT DEFAULT 0.0"),
+        ("anomalies", "source", "VARCHAR(16) DEFAULT 'replay'"),
+        ("alerts", "resolved_at", "INTEGER"),
+        ("alerts", "source", "VARCHAR(16) DEFAULT 'replay'"),
+    ]
+    with engine.begin() as conn:
+        for table, col, ddl in migrations:
+            cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()}
+            if col not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+
+
 def init_db(db: Session = None):
     """Create all tables and seed services if not already present."""
     Base.metadata.create_all(bind=engine)
+    _ensure_sqlite_columns()
 
     close_after = False
     if db is None:

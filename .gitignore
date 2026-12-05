@@ -24,7 +24,10 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 *.db
+*.db.bak*
+*.sqlite
 *.sqlite3
+*.sqlite*.bak*
 
 # OS / Editor artifacts
 .DS_Store
